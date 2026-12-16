@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <link rel="shortcut icon" href="favicon.ico" type="image/x-icon">
+  <title>积木识字工坊 · 7岁趣味识字升级版</title>
+  <meta name="theme-color" content="#C46B1E">
+  <link rel="apple-touch-icon" href="favicon.ico">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+
+<body id="body">
+  <div id="app" class="flex-center" :class="['theme-' + theme]" v-cloak>
+    <div class="body-bg"></div>
+    <div class="container">
+      <div class="top-toolbar">
+        <div class="toolbar-left">
+          <button type="button" class="tool-pill active" v-if="!notStart && (cardShow || gameShow)" @click="goBack(1)">← 返回字表</button>
+          <button type="button" class="tool-pill" v-if="!notStart" @click="goHome">回到首页</button>
+          <button type="button" class="tool-pill" @click="changeTheme" title="切换主题皮肤">
+            主题：{{ themeLabel }}
+          </button>
+          <button type="button" class="tool-pill" @click="cycleVoice" title="切换真人神经语音">
+            声音：{{ voiceLabel }}
+          </button>
+          <button type="button" class="tool-pill" :class="{ active: freeExplore }" @click="toggleFreeExplore" title="自由解锁全部1300+汉字或按顺序闯关">
+            {{ freeExplore ? '自由探索（全部解锁）' : '顺序闯关模式' }}
+          </button>
+        </div>
+        <div class="toolbar-right">
+          <span class="stat-pill">星星 {{ stars }} · 连击 {{ streak }}</span>
+          <button type="button" class="tool-pill" :class="{ active: isClickRead }" @click="toggleCr" v-show="hanziShow">
+            {{ isClickRead ? '点读开' : '点读关' }}
+          </button>
+          <button type="button" class="tool-pill" :class="{ muted: !bgPlay }" @click="toggleBg">
+            {{ bgPlay ? '背景乐开' : '背景乐关' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="mask flex-center" v-if="notStart">
+        <div class="welcome-card">
+          <h2 class="welcome-title">积木识字工坊</h2>
+          <p class="welcome-sub">2300+ 汉字全库 · 52 组思维导图 · 真人语音 · 笔顺描红 · 偏旁拼字</p>
+          <div class="welcome-btns">
+            <button type="button" class="game-button mb10 w100" @click="startApp">开始识字（已解锁 {{ freeExplore ? '全部 ' + list.length : lockInd + ' / ' + list.length }}）</button>
+            <button type="button" class="game-button mb10 own w100" @click="openRadicalFromHome">偏旁积木拼字（36 关乐高造字）</button>
+            <div class="flex jc-sb" style="gap: 10px;">
+              <button type="button" class="game-button own flex-1" @click="goMath">加减法练习</button>
+              <button type="button" class="game-button own flex-1" @click="goPoem">小学古诗词</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <header>
+        <h1 class="flex-center" @click="flagClick">积木识字工坊</h1>
+      </header>
+
+      <!-- 主导航条（汉字列表 / 我的生字本 / 古诗识字 / 偏旁积木拼字） -->
+      <div class="mode-bar" v-if="!notStart && (hanziShow || radicalShow || groupShow || poemCharShow)">
+        <button type="button" class="mode-tab" :class="{ active: hanziShow }" @click="switchToList">汉字大本营（已认识 {{ knownChars.length }}）</button>
+        <button type="button" class="mode-tab" :class="{ active: groupShow }" @click="openGroupView">生字分组（{{ unknownChars.length }} 字 · {{ unknownGroups.length }} 组）</button>
+        <button type="button" class="mode-tab" :class="{ active: poemCharShow }" @click="openPoemCharView">古诗识字（{{ poemCharsAll.length }} 字）</button>
+        <button type="button" class="mode-tab" :class="{ active: radicalShow }" @click="openRadicalGame">偏旁积木拼字（{{ radicalSolved }} / {{ radicalList.length }}）</button>
+      </div>
+
+      <!-- 汉字列表页 -->
+      <div id="hanzi-section" v-show="hanziShow">
+        <div class="filter-strip">
+          <div class="filter-pills">
+            <button type="button" class="filter-pill" :class="{ active: listViewMode === 'family' }" @click="listViewMode = 'family'">按家族思维导图（{{ hanziFamilies.length }} 组）</button>
+            <button type="button" class="filter-pill" :class="{ active: listViewMode === 'flat' }" @click="listViewMode = 'flat'">全部 {{ list.length }} 字</button>
+            <button type="button" class="filter-pill" :class="{ active: listFilter === 'all' }" @click="listFilter = 'all'">全部状态</button>
+            <button type="button" class="filter-pill" :class="{ active: listFilter === 'unmarked' }" @click="listFilter = 'unmarked'">未筛查</button>
+            <button type="button" class="filter-pill" :class="{ active: listFilter === 'unknown' }" @click="listFilter = 'unknown'">还不认识（{{ unknownChars.length }}）</button>
+            <button type="button" class="filter-pill" :class="{ active: listFilter === 'known' }" @click="listFilter = 'known'">已认识（{{ knownChars.length }}）</button>
+          </div>
+          <div class="quick-mark-bar">
+            <span class="quick-mark-label">操作方式：</span>
+            <button type="button" class="filter-pill is-known-btn" :class="{ active: quickMarkMode === 'triage' }" @click="quickMarkMode = 'triage'">左键=已认识 · 右键=不认识</button>
+            <button type="button" class="filter-pill" :class="{ active: quickMarkMode === 'learn' }" @click="quickMarkMode = 'learn'">左键=看演变与描红</button>
+          </div>
+        </div>
+
+        <p class="triage-tip" v-if="quickMarkMode === 'triage'">
+          提示：<strong>左键点字</strong>标为「已认识 ✓」，<strong>右键点字</strong>加入「10 字生字分组」（满 10 个自动提醒测验），<strong>双击字卡</strong>看从古至今演变动画。
+        </p>
+
+        <div class="search-bar">
+          <input
+            type="text"
+            v-model.trim="searchQuery"
+            placeholder="搜你想学的酷字（如：车、火、龙、飞、星）…"
+            class="search-input"
+          />
+          <button type="button" class="quick-chip" @click="searchQuery = '车'">车</button>
+          <button type="button" class="quick-chip" @click="searchQuery = '火'">火</button>
+          <button type="button" class="quick-chip" @click="searchQuery = '日'">日</button>
+          <button type="button" class="quick-chip" @click="searchQuery = '木'">木</button>
+          <button type="button" class="quick-chip" v-if="searchQuery" @click="searchQuery = ''">清空</button>
+        </div>
+
+        <!-- 按关联汉字家族思维导图展示 -->
+        <div class="family-list" v-if="listViewMode === 'family' && !searchQuery">
+          <section class="family-card" v-for="fam in filteredFamilies" :key="fam.id">
+            <div class="family-card-head">
+              <div>
+                <strong>{{ fam.name }}</strong>
+                <span style="margin-left: 8px;">{{ fam.hint }}</span>
+              </div>
+              <span class="family-progress">已认识 {{ fam.knownCount }} / {{ fam.totalCount }}</span>
+            </div>
+
+            <!-- 树状思维导图：中心母字根 -> 逻辑分支 -> 可交互汉字节点 -->
+            <div class="mindmap-tree">
+              <div class="mm-root-col">
+                <div class="mm-root-node">{{ fam.root }}</div>
+              </div>
+              <div class="mm-branches">
+                <div class="mm-branch-row" v-for="br in fam.branches" :key="fam.id + '-' + br.label">
+                  <span class="mm-branch-label">{{ br.label }}</span>
+                  <div class="mm-leaf-list">
+                    <div
+                      class="mm-leaf-node"
+                      v-for="item in br.items"
+                      :key="fam.id + '-' + br.label + '-' + item.w"
+                      :class="{
+                        'is-known': knownChars.includes(item.w),
+                        'is-unknown': unknownChars.includes(item.w)
+                      }"
+                      @click="hanziClick(item, item._idx)"
+                      @contextmenu.prevent="hanziRightClick(item)"
+                      @dblclick="openCharDetail(item, item._idx)"
+                    >
+                      <span class="mm-leaf-char">{{ item.w }}</span>
+                      <span class="mm-leaf-py" v-if="item.y">{{ item.y }}</span>
+                      <span class="char-tag is-k" v-if="knownChars.includes(item.w)">✓</span>
+                      <span class="char-tag is-u" v-else-if="unknownChars.includes(item.w)">生</span>
+                      <span class="char-tag is-e" v-else-if="evolutionMap[item.w]">古</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- 全部字表 / 搜索结果 -->
+        <div class="hanzi-list" id="hanzi-list" v-else>
+          <div
+            class="hanzi-item"
+            :class="{
+              locked: !freeExplore && lockInd < item._idx,
+              on: !freeExplore && lockInd == item._idx,
+              'is-known': knownChars.includes(item.w),
+              'is-unknown': unknownChars.includes(item.w)
+            }"
+            v-for="item in filteredList"
+            :key="item._idx"
+            @click="hanziClick(item, item._idx)"
+            @contextmenu.prevent="hanziRightClick(item)"
+            @dblclick="openCharDetail(item, item._idx)"
+          >
+            {{ item.w }}
+            <span class="char-tag is-k" v-if="knownChars.includes(item.w)">✓</span>
+            <span class="char-tag is-u" v-else-if="unknownChars.includes(item.w)">生</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 凑满 10 个生字自动提醒测验弹窗 -->
+      <div class="mask flex-center" v-if="quizPromptGroupIdx !== null">
+        <div class="welcome-card">
+          <h2 class="welcome-title">第 {{ quizPromptGroupIdx + 1 }} 组凑满 10 个生字啦</h2>
+          <p class="welcome-sub">
+            这 10 个字：<strong>{{ (unknownGroups[quizPromptGroupIdx] || []).join('、') }}</strong>
+          </p>
+          <div class="welcome-btns">
+            <button type="button" class="game-button mb10 w100" @click="acceptGroupQuizPrompt">马上开始本组 10 字测验</button>
+            <button type="button" class="action-button w100" @click="dismissQuizPrompt">先继续筛字，稍后再测</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 生字 10 个一组专属学习页 -->
+      <section id="group-section" v-show="groupShow" class="group-stage">
+        <div class="group-head">
+          <div>
+            <h2>生字分组学习（10 个一组）</h2>
+            <p class="radical-story">
+              把还不认识的字自动按 10 个打成一包，每天攻克 1 组，认识一个就划掉一个！
+            </p>
+          </div>
+          <div class="flex" style="gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="action-button" @click="startQuickTriage">去汉字大本营筛生字</button>
+          </div>
+        </div>
+
+        <div v-if="unknownGroups.length === 0" class="group-empty">
+          <p>生字本里还没有字哦！</p>
+          <p class="radical-story">去「汉字大本营」打开「点字移入 10 字分组」，或在任意单字卡点击「还不认识 → 加入分组」，系统就会自动按 10 个一组帮你排好。</p>
+          <button type="button" class="game-button" style="margin-top: 14px;" @click="startQuickTriage">现在去挑生字</button>
+        </div>
+
+        <div v-else>
+          <div class="group-tabs">
+            <button
+              type="button"
+              class="group-tab-btn"
+              v-for="(grp, gIdx) in unknownGroups"
+              :key="gIdx"
+              :class="{ active: activeGroupIdx === gIdx }"
+              @click="activeGroupIdx = gIdx"
+            >
+              第 {{ gIdx + 1 }} 组（{{ grp.length }} / 10 字）
+            </button>
+          </div>
+
+          <div class="group-panel" v-if="currentGroupItems.length > 0">
+            <div class="group-panel-bar">
+              <strong>第 {{ activeGroupIdx + 1 }} 组 · 共 {{ currentGroupItems.length }} 个生字</strong>
+              <button type="button" class="game-button" @click="startGroupQuiz">测一测这一组（听音辨字）</button>
+            </div>
+
+            <div class="group-cards">
+              <div class="group-char-card" v-for="item in currentGroupItems" :key="item.w">
+                <div class="gc-main" @click="openCharFromGroup(item)">
+                  <div class="gc-char">{{ item.w }}</div>
+                  <div class="gc-py">{{ item.y }}</div>
+                  <div class="gc-word">{{ item.p }}</div>
+                </div>
+                <div class="gc-actions">
+                  <button type="button" class="gc-btn" @click="openCharFromGroup(item)">去学</button>
+                  <button type="button" class="gc-btn is-done" @click="markAsKnown(item.w)">已认识 ✓</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 新页面：小学必背古诗生字提取与古诗关联 -->
+      <section id="poem-char-section" v-show="poemCharShow" class="poem-char-stage">
+        <div class="group-head">
+          <div>
+            <h2>小学必背古诗识字（点击汉字，立刻关联对应古诗）</h2>
+            <p class="radical-story">
+              已从小学 1–6 年级 {{ totalPoemCount }} 首必背古诗中提取 {{ poemCharsAll.length }} 个汉字；左键点字看古诗出处，右键直接移入 10 字生字分组。
+            </p>
+          </div>
+        </div>
+
+        <div class="filter-strip">
+          <div class="filter-pills">
+            <button
+              type="button"
+              class="filter-pill"
+              :class="{ active: poemGrade === -1 }"
+              @click="poemGrade = -1"
+            >
+              全部年级
+            </button>
+            <button
+              type="button"
+              class="filter-pill"
+              v-for="(label, gIdx) in gradeLabels"
+              :key="gIdx"
+              :class="{ active: poemGrade === gIdx }"
+              @click="poemGrade = gIdx"
+            >
+              {{ label }}
+            </button>
+          </div>
+          <div class="quick-mark-bar">
+            <button
+              type="button"
+              class="filter-pill"
+              :class="{ active: poemOnlyUnlearned }"
+              @click="poemOnlyUnlearned = !poemOnlyUnlearned"
+            >
+              {{ poemOnlyUnlearned ? '只看未认识（已开）' : '只看未认识' }}
+            </button>
+            <input
+              type="text"
+              v-model.trim="poemSearch"
+              placeholder="搜汉字或诗名…"
+              class="poem-search-input"
+            />
+          </div>
+        </div>
+
+        <div class="poem-char-layout">
+          <div class="poem-char-grid-wrap">
+            <div class="poem-char-grid">
+              <button
+                type="button"
+                class="hanzi-item poem-ch-btn"
+                v-for="entry in filteredPoemChars"
+                :key="entry.ch"
+                :class="{
+                  'is-selected': selectedPoemChar === entry.ch,
+                  'is-known': knownChars.includes(entry.ch),
+                  'is-unknown': unknownChars.includes(entry.ch)
+                }"
+                @click="selectPoemChar(entry)"
+                @contextmenu.prevent="markAsUnknown(entry.ch)"
+              >
+                {{ entry.ch }}
+                <span class="char-tag is-k" v-if="knownChars.includes(entry.ch)">✓</span>
+                <span class="char-tag is-u" v-else-if="unknownChars.includes(entry.ch)">生</span>
+              </button>
+            </div>
+          </div>
+
+          <aside class="poem-detail-panel" v-if="selectedPoemEntry">
+            <div class="poem-detail-head">
+              <div class="poem-big-badge">{{ selectedPoemEntry.ch }}</div>
+              <div class="poem-big-meta">
+                <div class="poem-big-py">{{ selectedPoemEntry.pinyin || '古诗生字' }}</div>
+                <div class="radical-story">
+                  出现在 <strong>{{ selectedPoemEntry.poems.length }}</strong> 首小学必背古诗中
+                </div>
+              </div>
+            </div>
+
+            <div class="poem-detail-actions">
+              <button
+                type="button"
+                class="mark-btn is-known"
+                :class="{ active: knownChars.includes(selectedPoemEntry.ch) }"
+                @click="markAsKnown(selectedPoemEntry.ch, false)"
+              >
+                {{ knownChars.includes(selectedPoemEntry.ch) ? '已认识 ✓' : '已经认识了 ✓' }}
+              </button>
+              <button
+                type="button"
+                class="mark-btn is-unknown"
+                :class="{ active: unknownChars.includes(selectedPoemEntry.ch) }"
+                @click="markAsUnknown(selectedPoemEntry.ch)"
+              >
+                {{ unknownChars.includes(selectedPoemEntry.ch) ? '已在第 ' + getGroupNumber(selectedPoemEntry.ch) + ' 组' : '加入 10 字分组' }}
+              </button>
+              <button
+                type="button"
+                class="action-button"
+                @click="tracePoemChar(selectedPoemEntry)"
+              >
+                去描红写「{{ selectedPoemEntry.ch }}」
+              </button>
+            </div>
+
+            <div class="poem-match-list">
+              <article class="poem-match-card" v-for="p in selectedPoemEntry.poems" :key="p.id + p.title">
+                <div class="poem-match-top">
+                  <div>
+                    <strong class="poem-match-title">《{{ p.title }}》</strong>
+                    <span class="poem-match-author">[{{ p.dynasty }}] {{ p.author }} · {{ gradeLabels[p.grade] }}</span>
+                  </div>
+                  <button type="button" class="gc-btn" style="flex: none; padding: 0 12px;" @click="playPoemAudio(p)">朗读古诗</button>
+                </div>
+                <div class="poem-lines">
+                  <div class="poem-line-item" v-for="(line, lIdx) in p.lines" :key="lIdx">
+                    <div class="poem-line-py" v-if="p.pinyins && p.pinyins[lIdx]">{{ p.pinyins[lIdx] }}</div>
+                    <div class="poem-line-text">
+                      <span
+                        v-for="(c, cIdx) in Array.from(line)"
+                        :key="cIdx"
+                        :class="{ 'poem-hl-char': c === selectedPoemEntry.ch }"
+                      >{{ c }}</span>
+                    </div>
+                  </div>
+                </div>
+                <p class="poem-trans" v-if="p.trans && p.trans.length">
+                  <strong>白话大意：</strong>{{ p.trans.join('') }}
+                </p>
+              </article>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- 新王炸玩法：偏旁积木拼字台 -->
+      <section id="radical-section" v-show="radicalShow" class="radical-stage">
+        <div class="radical-head">
+          <div>
+            <h2>偏旁积木拼字台（第 {{ radicalIdx + 1 }} / {{ radicalList.length }} 关）</h2>
+            <p class="radical-story">{{ currRadical.story }}</p>
+          </div>
+          <button type="button" class="action-button" @click="speakText(currRadical.story)">读故事</button>
+        </div>
+
+        <div class="radical-arena" :class="'phase-' + radicalAnimPhase">
+          <div class="rad-brick is-left" :class="{ 'is-sliding-in': radicalAnimPhase === 1, 'is-hidden': radicalAnimPhase >= 2 }">
+            {{ currRadical.left }}
+          </div>
+          <span class="rad-op" :class="{ 'is-hidden': radicalAnimPhase >= 1 }">+</span>
+          <div class="rad-brick is-right" :class="{ 'is-picked': radicalStatus === 'correct', 'is-sliding-in': radicalAnimPhase === 1, 'is-hidden': radicalAnimPhase >= 2 }">
+            {{ radicalStatus === 'correct' ? currRadical.right : '?' }}
+          </div>
+
+          <div class="rad-flash-ring" v-if="radicalAnimPhase === 2">合体！</div>
+
+          <div class="rad-result" :class="{ 'is-merged': radicalAnimPhase === 3 }" v-if="radicalAnimPhase === 0 || radicalAnimPhase === 3">
+            <span class="rad-result-char">{{ radicalAnimPhase === 3 ? currRadical.result : '?' }}</span>
+            <span class="rad-result-py" v-if="radicalAnimPhase === 3">{{ currRadical.pinyin }} · {{ currRadical.word }}</span>
+          </div>
+        </div>
+
+        <p class="radical-prompt" :class="{ 'fb-err': radicalStatus === 'wrong' }">
+          {{ radicalStatus === 'wrong' ? '这块积木不太对，再换一块试试！' : (radicalAnimPhase === 3 ? '合体成功！「' + currRadical.left + '」+「' + currRadical.right + '」变成「' + currRadical.result + '」！' : (radicalAnimPhase > 0 ? '正在合体变形中…' : '请从下面选一块偏旁积木，和「' + currRadical.left + '」拼成新字：')) }}
+        </p>
+
+        <div class="radical-options">
+          <button
+            type="button"
+            class="option-button rad-opt-btn"
+            v-for="opt in radicalOptions"
+            :key="opt.text"
+            :class="opt.status"
+            @click="pickRadicalOption(opt)"
+          >
+            {{ opt.text }}
+          </button>
+        </div>
+
+        <div class="game-actions" style="margin-top: 20px;">
+          <button type="button" class="game-button" v-if="radicalStatus === 'correct'" @click="nextRadicalPuzzle">下一关拼字</button>
+          <button type="button" class="action-button" v-if="radicalStatus === 'correct'" @click="replayRadicalMerge">重播合体动画</button>
+          <button type="button" class="action-button" v-if="radicalStatus === 'correct'" @click="learnMergedChar">去描红写「{{ currRadical.result }}」</button>
+          <button type="button" class="action-button" @click="nextRadicalPuzzle" v-if="radicalStatus !== 'correct'">换一题</button>
+        </div>
+      </section>
+
+      <!-- 单字深度解析学习台（演变 + 字理故事 + 词语 + 情景句子/古诗 + 内嵌描红） -->
+      <main id="learning-section" v-show="cardShow">
+        <div class="detail-top-nav">
+          <button type="button" @click="goBack(1)" class="action-button">← 返回字表</button>
+          <button type="button" @click="goHome" class="action-button">回到首页</button>
+          <button type="button" @click="goNextChar" class="action-button">下一个字 →</button>
+        </div>
+
+        <!-- 顶部大字卡 + 识字标记 -->
+        <div class="detail-hero-row" v-if="currItem">
+          <div class="char-card detail-main-card">
+            <div id="character" class="big-char" @click="readItem(currItem, true)">{{ currItem.w }}</div>
+            <div id="pinyin" class="pinyin" @click="readItem(currItem, true)">{{ currItem.y }}</div>
+            <div class="detail-hero-btns">
+              <button type="button" @click="readItem(currItem)" class="play-button">听发音</button>
+              <button
+                type="button"
+                class="mark-btn is-known"
+                :class="{ active: knownChars.includes(currItem.w) }"
+                @click="markAsKnown(currItem.w, true)"
+              >
+                {{ knownChars.includes(currItem.w) ? '已认识 ✓' : '已经认识了 ✓' }}
+              </button>
+              <button
+                type="button"
+                class="mark-btn is-unknown"
+                :class="{ active: unknownChars.includes(currItem.w) }"
+                @click="markAsUnknown(currItem.w)"
+              >
+                {{ unknownChars.includes(currItem.w) ? '第 ' + getGroupNumber(currItem.w) + ' 组生字' : '加入 10 字分组' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- 内嵌当场描红台（无需跳转即可直接写） -->
+          <div class="inline-trace-card">
+            <div class="parse-card-head">
+              <strong>当场动手描红写「{{ currItem.w }}」</strong>
+              <div class="flex" style="gap: 6px;">
+                <button type="button" class="gc-btn" style="flex:none;padding:0 10px;" @click="replayInlineStroke">看笔顺</button>
+                <button type="button" class="gc-btn" style="flex:none;padding:0 10px;" @click="resetInlineTrace">重写</button>
+              </div>
+            </div>
+            <div class="inline-trace-boxes">
+              <div id="inline-stroke-ani" class="inline-stroke-box"></div>
+              <div id="inline-stroke-write" class="inline-stroke-box"></div>
+            </div>
+            <p class="inline-trace-tip">
+              <span v-if="inlineStrokeStatus" class="fb-ok">
+                已写 {{ inlineStrokeStatus[0] }} / {{ inlineStrokeStatus[1] }} 笔{{ inlineStrokeStatus[0] === inlineStrokeStatus[1] ? ' · 写得真棒！' : '' }}
+              </span>
+              <span v-else>左边看动画笔顺，右边直接用鼠标或手指一笔一画描红</span>
+            </p>
+          </div>
+        </div>
+
+        <!-- 3 大深度记忆解析卡：字的小故事 + 常用词语 + 句子与古诗 -->
+        <div class="parse-grid" v-if="currItem && currAnalysis">
+          <section class="parse-card">
+            <div class="parse-card-head">
+              <strong>字的小故事与记忆巧法</strong>
+              <button type="button" class="gc-btn" style="flex:none;padding:0 12px;" @click="speakText(currAnalysis.story)">听故事</button>
+            </div>
+            <div class="parse-tags" v-if="currAnalysis.familyName || currAnalysis.radicalHint">
+              <span class="parse-tag" v-if="currAnalysis.familyName">{{ currAnalysis.familyName }}</span>
+              <span class="parse-tag is-rad" v-if="currAnalysis.radicalHint">{{ currAnalysis.radicalHint }}</span>
+            </div>
+            <p class="parse-story-text">{{ currAnalysis.story }}</p>
+          </section>
+
+          <section class="parse-card">
+            <div class="parse-card-head">
+              <strong>词语联想记忆（点词语听发音）</strong>
+              <button type="button" class="gc-btn" style="flex:none;padding:0 12px;" @click="speakText(currAnalysis.words.join('，'))">全读一遍</button>
+            </div>
+            <div class="word-chips">
+              <button
+                type="button"
+                class="word-chip-btn"
+                v-for="wd in currAnalysis.words"
+                :key="wd"
+                @click="speakText(wd)"
+              >
+                <span
+                  v-for="(c, ci) in Array.from(wd)"
+                  :key="ci"
+                  :class="{ 'hl-char-inline': c === currItem.w }"
+                >{{ c }}</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="parse-card parse-card-wide">
+            <div class="parse-card-head">
+              <strong>情景造句与古诗记忆</strong>
+              <button type="button" class="gc-btn" style="flex:none;padding:0 12px;" @click="speakText(currItem.s)">读句子</button>
+            </div>
+            <div class="sentence-box" @click="speakText(currItem.s)">
+              <span class="sentence-badge">造句</span>
+              <span class="sentence-text">
+                <span
+                  v-for="(c, ci) in Array.from(currItem.s || '')"
+                  :key="ci"
+                  :class="{ 'poem-hl-char': c === currItem.w }"
+                >{{ c }}</span>
+              </span>
+            </div>
+            <div class="sentence-box is-poem" v-for="(pl, pi) in currAnalysis.poemLines" :key="pi" @click="speakText(pl.line)">
+              <span class="sentence-badge is-poem">《{{ pl.title }}》</span>
+              <span class="sentence-text">
+                <span
+                  v-for="(c, ci) in Array.from(pl.line)"
+                  :key="ci"
+                  :class="{ 'poem-hl-char': c === currItem.w }"
+                >{{ c }}</span>
+              </span>
+            </div>
+          </section>
+        </div>
+
+        <!-- 从古至今 4 阶段演变小剧场 -->
+        <div class="evo-theater" v-if="currItem">
+          <div class="evo-head">
+            <div>
+              <strong class="evo-title">汉字从古至今演变小剧场</strong>
+              <p class="evo-desc">{{ currEvolution ? currEvolution.desc : '观察「' + currItem.w + '」从古代篆意到现代楷书的字形演变' }}</p>
+            </div>
+            <button type="button" class="game-button" style="min-height: 40px; padding: 0 16px;" @click="playEvolutionAnim" :disabled="evoPlaying">
+              {{ evoPlaying ? '正在演变中…' : '播放从古至今演变' }}
+            </button>
+          </div>
+
+          <div class="evo-timeline">
+            <button
+              type="button"
+              class="evo-step-card"
+              v-for="(st, sIdx) in evoStages"
+              :key="st.id"
+              :class="{ active: evoStep === sIdx, passed: evoStep > sIdx }"
+              @click="evoStep = sIdx"
+            >
+              <span class="evo-era">{{ st.era }}</span>
+              <div class="evo-glyph">
+                <svg v-if="currEvolution && sIdx === 0" viewBox="0 0 100 100" width="76" height="76" v-html="currEvolution.pic"></svg>
+                <svg v-else-if="currEvolution && sIdx === 1" viewBox="0 0 100 100" width="76" height="76" v-html="currEvolution.oracle"></svg>
+                <svg v-else-if="currEvolution && sIdx === 2" viewBox="0 0 100 100" width="76" height="76" v-html="currEvolution.seal"></svg>
+                <span v-else class="evo-char-render" :class="'era-' + st.id">{{ currItem.w }}</span>
+              </div>
+              <span class="evo-name">{{ st.name }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="game-selection mb15">
+          <button type="button" class="game-button" :class="[gameStep.includes(1) && 'own']" @click="goGame('stroke')">1. 全屏笔画练习 {{ gameStep.includes(1) ? '★' : '' }}</button>
+          <button type="button" class="game-button" :class="[gameStep.includes(2) && 'own']" @click="goGame('listen')">2. 听音辨字 {{ gameStep.includes(2) ? '★' : '' }}</button>
+          <button type="button" class="game-button" :class="[gameStep.includes(3) && 'own']" @click="goGame('draw')">3. 神秘刮卡 {{ gameStep.includes(3) ? '★' : '' }}</button>
+        </div>
+        <div class="game-actions">
+          <button type="button" @click="goBack(1)" class="action-button">返回字表</button>
+          <button type="button" @click="goNextChar" class="action-button">下一个字</button>
+        </div>
+      </main>
+
+      <!-- 小游戏区 -->
+      <section id="game-section" v-show="gameShow">
+        <div class="detail-top-nav">
+          <button type="button" v-if="quizFromGroup" @click="openGroupView" class="action-button">← 返回生字分组</button>
+          <button type="button" v-else @click="goBack(2)" class="action-button">← 返回单字页</button>
+          <button type="button" @click="goBack(1)" class="action-button">返回字表</button>
+          <button type="button" @click="goHome" class="action-button">回到首页</button>
+        </div>
+        <h2>{{ gameTitle }}</h2>
+        <div id="game-content">
+          <div v-show="gameType === 'listen'">
+            <div class="mb15">
+              <button type="button" class="play-button" @click="readItem(currItem, true)">点我再听一遍读音</button>
+            </div>
+            <div class="options-grid">
+              <button type="button" class="option-button" :class="[item.status]" v-for="(item, ind) in randomList" :key="ind" @click="listenClick(item)">
+                {{ item.w }}
+              </button>
+            </div>
+          </div>
+
+          <div v-show="gameType === 'stroke'" class="text-center mb15" id="stroke-list"></div>
+          <div v-show="gameType === 'stroke'" class="flex ai-c jc-sa w100 stroke-arena">
+            <div id="stroke-ani" class="stroke-box"></div>
+            <div id="stroke-write" class="stroke-box"></div>
+          </div>
+
+          <div v-show="gameType === 'draw'" class="flex-center draw-wrap">
+            <div class="draw-box">
+              <img :src="drawImg" alt="神秘插画">
+              <span :class="[drawType]" :style="{ background: drawColor, '--p-done': `${drawStatus}%`, '--p-not': `${100 - drawStatus}%`, '--d-done': `${drawStatus / 100}`, '--d-not': `${1 - drawStatus / 100}`}"></span>
+              <div class="draw-progress-tag" v-if="drawStatus < 100">已揭开 {{ drawStatus }}%（答对 4 次解锁大图）</div>
+              <div class="draw-progress-tag is-done" v-else>神秘大图已全部解锁！</div>
+            </div>
+            <div class="flex-col jc-sa draw-opts">
+              <button type="button" class="option-button" :class="[item.status]" v-for="(item, ind) in randomList" :key="ind" @click="drawClick(item)">
+                {{ item.w }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="game-feedback">
+          <div v-if="gameStatus">
+            <span id="feedback-text" :class="gameStatus === 'correct' ? 'fb-ok' : 'fb-err'">
+              {{ gameStatus === 'correct' ? '太棒了！星星 +1' : '再听一次，仔细找找看！' }}
+            </span>
+          </div>
+          <div v-if="strokeStatus">
+            <span id="feedback-text" class="fb-ok">
+              完成了 <b>{{ strokeStatus[0] }}</b> / {{ strokeStatus[1] }} 个笔画
+            </span>
+          </div>
+        </div>
+
+        <div class="game-actions">
+          <button type="button" v-if="gameType === 'stroke'" @click="replayStroke" class="action-button">再看一遍笔顺</button>
+          <button type="button" v-if="gameType === 'stroke' && strokeStatus && strokeStatus[0] == strokeStatus[1]" @click="goGame('listen')" class="game-button">下一关：听音辨字</button>
+          <button type="button" v-if="gameType === 'listen' && gameStatus === 'correct'" @click="goGame('draw')" class="game-button">下一关：神秘刮卡</button>
+          <button type="button" v-if="gameType === 'draw' && drawStatus === 100" @click="goNextChar" class="game-button">学下一个字</button>
+          <button type="button" v-if="quizFromGroup" @click="openGroupView" class="action-button">返回生字分组</button>
+          <button type="button" v-else @click="goBack(2)" class="action-button">返回学习卡</button>
+        </div>
+      </section>
+
+    </div>
+
+    <audio id="audioBg" src="audio/bg1.mp3"></audio>
+    <audio id="correctSound" src="audio/correct.mp3"></audio>
+    <audio id="wrongSound" src="audio/wrong.mp3"></audio>
+  </div>
+
+  <script src="js/lib/hanzi-writer.min.js"></script>
+  <script src="js/lib/vue.global.prod.min.js"></script>
+  <script src="js/lib/dataList.js"></script>
+  <script src="poem/data.js"></script>
+  <script src="js/evolutionData.js"></script>
+  <script src="js/expandedData.js"></script>
+  <script src="js/radicalData.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/index.js"></script>
+</body>
+
+</html>
